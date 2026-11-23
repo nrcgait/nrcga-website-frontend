@@ -84,7 +84,7 @@ function renderNavigation() {
 
     if (!config) {
         console.error('navConfig not found. Make sure nav-config.js is loaded before components.js');
-        return '<nav class="navbar"><div class="nav-container"><p>Navigation configuration error</p></div></nav>';
+        return wrapSiteChrome('<nav class="navbar"><div class="nav-container"><p>Navigation configuration error</p></div></nav>');
     }
     
     // Build logo HTML
@@ -124,7 +124,7 @@ function renderNavigation() {
         }
     });
     
-    return `
+    return wrapSiteChrome(`
         <nav class="navbar">
             <div class="nav-container">
                 ${logoHTML}
@@ -162,7 +162,36 @@ function renderNavigation() {
                 </div>
             </div>
         </nav>
+    `);
+}
+
+function wrapSiteChrome(navHtml) {
+    return `
+        <div class="site-chrome">
+            ${navHtml}
+            <div id="breaking-news-banner" class="breaking-news-banner" hidden>
+                <div class="breaking-news-banner-inner">
+                    <span class="breaking-news-banner-label">Breaking news</span>
+                    <div class="breaking-news-banner-viewport">
+                        <div id="breaking-news-banner-track" class="breaking-news-banner-track"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
     `;
+}
+
+function loadBreakingNewsScript() {
+    if (document.querySelector('script[data-nrcga-breaking-news]')) return;
+    const current = document.querySelector('script[src*="components.js"]');
+    const script = document.createElement('script');
+    if (current && current.src) {
+        script.src = current.src.replace(/components\.js(\?.*)?$/, 'breaking-news.js$1');
+    } else {
+        script.src = 'js/breaking-news.js';
+    }
+    script.dataset.nrcgaBreakingNews = 'true';
+    document.body.appendChild(script);
 }
 
 // Footer Component
@@ -202,6 +231,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const navPlaceholder = document.getElementById('nav-placeholder');
     if (navPlaceholder) {
         navPlaceholder.outerHTML = renderNavigation();
+        const chrome = document.querySelector('.site-chrome');
+        if (chrome) {
+            document.documentElement.style.setProperty('--site-chrome-height', `${chrome.offsetHeight}px`);
+        }
     }
     
     // Inject footer if placeholder exists
@@ -213,6 +246,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Initialize navigation functionality after injection
     initializeNavigation();
     initializeDisplaySettings();
+    loadBreakingNewsScript();
 });
 
 async function applyRemoteSiteConfig() {

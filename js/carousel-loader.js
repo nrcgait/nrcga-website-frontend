@@ -1,5 +1,5 @@
 // Front Page Loader
-// Loads and displays carousel images and breaking news popup from CSV files
+// Loads and displays carousel images from CSV or the API
 
 function carouselEsc(value) {
     return window.NRCGA_safeDom ? window.NRCGA_safeDom.escapeHtml(value) : String(value ?? '');
@@ -12,8 +12,6 @@ function carouselSafeHref(value) {
 let carouselCurrentIndex = 0;
 let carouselInterval = null;
 let carouselData = []; // Store carousel data globally
-let breakingNewsItems = [];
-let breakingNewsIndex = 0;
 
 async function loadCarousel() {
     try {
@@ -231,177 +229,6 @@ function stopCarouselAutoPlay() {
     }
 }
 
-function normalizeBreakingNewsItem(raw) {
-    const activeStr = pickCsvField(raw, 'active').toLowerCase();
-    const id = pickCsvField(raw, 'id') || pickCsvField(raw, 'storage_key') || '';
-    return {
-        id: id || undefined,
-        active: raw.active === true || activeStr === 'true' || activeStr === '1',
-        title: pickCsvField(raw, 'title'),
-        content: pickCsvField(raw, 'content'),
-        image_url: pickCsvField(raw, 'image_url'),
-        read_more_url: pickCsvField(raw, 'read_more_url'),
-        storage_key: pickCsvField(raw, 'storage_key')
-    };
-}
-
-function normalizeBreakingNewsResponse(data) {
-    if (!data) return [];
-    if (Array.isArray(data.items)) {
-        return data.items.map((item, index) => normalizeBreakingNewsItem({ ...item, id: item.id || `item-${index + 1}` }));
-    }
-    if (Array.isArray(data)) {
-        return data.map((item, index) => normalizeBreakingNewsItem({ ...item, id: item.id || `item-${index + 1}` }));
-    }
-    if (data.title || data.content || data.active !== undefined) {
-        return [normalizeBreakingNewsItem(data)];
-    }
-    return [];
-}
-
-function isBreakingNewsDismissed(item) {
-    const storageKey = item.storage_key || 'nrcga_breaking_news_dismissed';
-    return localStorage.getItem(storageKey) === 'true';
-}
-
-function getVisibleBreakingNewsItems(items) {
-    return items.filter((item) => item.active !== false && !isBreakingNewsDismissed(item));
-}
-
-function updateBreakingNewsNav() {
-    const nav = document.getElementById('popup-news-nav');
-    const counter = document.getElementById('popup-news-counter');
-    const prevBtn = document.getElementById('popup-news-prev');
-    const nextBtn = document.getElementById('popup-news-next');
-    const total = breakingNewsItems.length;
-    const showNav = total > 1;
-
-    if (nav) nav.hidden = !showNav;
-    if (counter) counter.textContent = `${breakingNewsIndex + 1} of ${total}`;
-    if (prevBtn) prevBtn.disabled = breakingNewsIndex <= 0;
-    if (nextBtn) nextBtn.disabled = breakingNewsIndex >= total - 1;
-}
-
-function renderBreakingNewsItem(index) {
-    const breakingNews = breakingNewsItems[index];
-    if (!breakingNews) return;
-
-    breakingNewsIndex = index;
-
-    const titleEl = document.getElementById('popup-title');
-    const contentEl = document.getElementById('popup-content');
-    const imageContainer = document.getElementById('popup-image-container');
-    const readMoreBtn = document.getElementById('popup-read-more');
-    const dontShowCheckbox = document.getElementById('dont-show-again');
-
-    if (titleEl) titleEl.textContent = breakingNews.title || 'Breaking News!';
-    if (contentEl) contentEl.textContent = breakingNews.content || '';
-    if (dontShowCheckbox) dontShowCheckbox.checked = false;
-
-    if (imageContainer) {
-        imageContainer.replaceChildren();
-        if (breakingNews.image_url) {
-            const img = document.createElement('img');
-            img.className = 'breaking-news-flyer';
-            img.src = breakingNews.image_url;
-            img.alt = breakingNews.title || 'Breaking news image';
-            imageContainer.appendChild(img);
-        }
-    }
-
-    const card = document.querySelector('#breaking-news-popup .breaking-news-card');
-    if (card) {
-        card.classList.toggle('breaking-news-card--no-image', !breakingNews.image_url);
-    }
-
-    if (readMoreBtn) {
-        if (breakingNews.read_more_url && window.NRCGA_safeDom && window.NRCGA_safeDom.isSafeHttpUrl(breakingNews.read_more_url)) {
-            readMoreBtn.style.display = 'inline-block';
-            readMoreBtn.onclick = () => {
-                window.location.href = breakingNews.read_more_url;
-            };
-        } else {
-            readMoreBtn.style.display = 'none';
-            readMoreBtn.onclick = null;
-        }
-    }
-
-    updateBreakingNewsNav();
-}
-
-function showBreakingNewsItem(index) {
-    if (index < 0 || index >= breakingNewsItems.length) return;
-    renderBreakingNewsItem(index);
-}
-
-// Breaking News Popup Loader
-async function loadBreakingNews() {
-    try {
-        let allItems = null;
-        if (window.NRCGA_API) {
-            try {
-                const apiNews = await window.NRCGA_API.get('/breaking-news');
-                allItems = normalizeBreakingNewsResponse(apiNews);
-            } catch (e) {
-                console.warn('Breaking news API unavailable, falling back to CSV', e);
-            }
-        }
-        if (!allItems || allItems.length === 0) {
-            const csvRows = await loadCSV('data/front-page-breaking-news.csv');
-            allItems = csvRows.map((row, index) =>
-                normalizeBreakingNewsItem({ ...row, id: pickCsvField(row, 'storage_key') || `csv-${index + 1}` })
-            );
-        }
-        if (allItems.length === 0) {
-            return;
-        }
-
-        breakingNewsItems = getVisibleBreakingNewsItems(allItems);
-        if (breakingNewsItems.length === 0) {
-            return;
-        }
-
-        const popup = document.getElementById('breaking-news-popup');
-        if (!popup) {
-            return;
-        }
-
-        renderBreakingNewsItem(0);
-
-        popup.style.display = 'flex';
-
-        const closeBtn = document.getElementById('close-popup');
-        const dismissBtn = document.getElementById('popup-dismiss');
-        const prevBtn = document.getElementById('popup-news-prev');
-        const nextBtn = document.getElementById('popup-news-next');
-        const dontShowCheckbox = document.getElementById('dont-show-again');
-
-        const closePopup = () => {
-            popup.style.display = 'none';
-        };
-
-        const dismissCurrent = () => {
-            const current = breakingNewsItems[breakingNewsIndex];
-            if (dontShowCheckbox && dontShowCheckbox.checked && current) {
-                const storageKey = current.storage_key || 'nrcga_breaking_news_dismissed';
-                localStorage.setItem(storageKey, 'true');
-            }
-            closePopup();
-        };
-
-        if (closeBtn) closeBtn.onclick = closePopup;
-        if (dismissBtn) dismissBtn.onclick = dismissCurrent;
-        if (prevBtn) {
-            prevBtn.onclick = () => showBreakingNewsItem(breakingNewsIndex - 1);
-        }
-        if (nextBtn) {
-            nextBtn.onclick = () => showBreakingNewsItem(breakingNewsIndex + 1);
-        }
-    } catch (error) {
-        console.error('Error loading breaking news:', error);
-    }
-}
-
 // Pause on hover
 document.addEventListener('DOMContentLoaded', () => {
     const carouselContainer = document.getElementById('nrcga-carousel');
@@ -423,6 +250,5 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (document.getElementById('nrcga-carousel')) {
         await loadCarousel();
     }
-    await loadBreakingNews();
 });
 

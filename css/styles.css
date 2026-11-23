@@ -30,6 +30,7 @@
     --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1);
     --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.1);
     --shadow-xl: 0 20px 40px rgba(0, 0, 0, 0.15);
+    --site-chrome-height: 70px;
 }
 
 /* Dark Theme - Nevada Colors */
@@ -228,15 +229,18 @@ body {
 }
 
 /* Navigation */
-.navbar {
+.site-chrome {
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
+    z-index: 1000;
+}
+
+.navbar {
     background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--border);
-    z-index: 1000;
     transition: all 0.3s ease;
 }
 
@@ -2439,7 +2443,7 @@ body {
     padding: 8rem 2rem 4rem;
     background: linear-gradient(135deg, var(--bg-secondary) 0%, white 100%);
     text-align: center;
-    margin-top: 70px;
+    margin-top: var(--site-chrome-height, 70px);
 }
 
 .page-title {
@@ -3627,7 +3631,7 @@ body {
     .nav-menu {
         position: fixed;
         left: -100%;
-        top: 70px;
+        top: var(--site-chrome-height, 70px);
         flex-direction: column;
         background: var(--bg-primary);
         width: 100%;
@@ -3636,7 +3640,7 @@ body {
         box-shadow: var(--shadow-lg);
         padding: 2rem 0;
         gap: 0;
-        max-height: calc(100vh - 70px);
+        max-height: calc(100vh - var(--site-chrome-height, 70px));
         overflow-y: auto;
     }
 
@@ -3930,6 +3934,146 @@ body {
     .contact-form-wrapper {
         min-height: auto !important;
         padding: 1.5rem !important;
+    }
+}
+
+.breaking-news-banner {
+    display: none;
+    background: var(--navy);
+    color: #ffffff;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.breaking-news-banner:not([hidden]) {
+    display: block;
+}
+
+.breaking-news-banner-inner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.45rem 1.25rem;
+    min-width: 0;
+}
+
+.breaking-news-banner-label {
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background: var(--accent);
+    color: #ffffff;
+    padding: 0.15rem 0.45rem;
+    border-radius: 4px;
+}
+
+.breaking-news-banner-viewport {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.breaking-news-banner-track {
+    display: flex;
+    align-items: center;
+    gap: 1.75rem;
+    width: max-content;
+}
+
+.breaking-news-banner:not(.breaking-news-banner--ticker) .breaking-news-banner-track {
+    max-width: 100%;
+}
+
+.breaking-news-banner:not(.breaking-news-banner--ticker) .breaking-news-banner-item {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.breaking-news-banner--static-multi .breaking-news-banner-viewport {
+    overflow: visible;
+}
+
+.breaking-news-banner--static-multi .breaking-news-banner-track {
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: 100%;
+    row-gap: 0.35rem;
+    column-gap: 1.25rem;
+}
+
+.breaking-news-banner--static-multi .breaking-news-banner-item {
+    overflow: visible;
+    text-overflow: unset;
+    max-width: none;
+    white-space: normal;
+}
+
+.breaking-news-banner-item {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.breaking-news-banner-item:hover,
+.breaking-news-banner-item:focus-visible {
+    text-decoration: underline;
+}
+
+.breaking-news-banner-sep {
+    flex-shrink: 0;
+    opacity: 0.45;
+    font-weight: 700;
+    user-select: none;
+}
+
+.breaking-news-banner--ticker .breaking-news-banner-track {
+    animation: breaking-news-ticker var(--ticker-duration, 24s) linear infinite;
+}
+
+.breaking-news-banner--ticker:hover .breaking-news-banner-track,
+.breaking-news-banner--ticker:focus-within .breaking-news-banner-track {
+    animation-play-state: paused;
+}
+
+@keyframes breaking-news-ticker {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+}
+
+[data-theme="dark"] .breaking-news-banner {
+    background: #1a1f2e;
+    color: #ffffff;
+}
+
+body.breaking-news-banner-visible .page-header {
+    margin-top: var(--site-chrome-height, 70px);
+}
+
+@media (max-width: 640px) {
+    .breaking-news-banner-inner {
+        padding: 0.4rem 1rem;
+        gap: 0.5rem;
+    }
+
+    .breaking-news-banner-item {
+        font-size: 0.8125rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .breaking-news-banner--ticker .breaking-news-banner-track {
+        animation: none;
     }
 }
 
