@@ -6,6 +6,7 @@ export const STAKEHOLDER_GROUPS = [
   'Excavator',
   'Gas',
   'Locator',
+  'Northern Nevada Representative',
   'One-Call',
   'Pipeline',
   'Public Works',
