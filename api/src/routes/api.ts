@@ -43,6 +43,7 @@ import {
   parseArchiveFeedType,
 
 } from '../lib/content-db'
+import { listBoardSeats } from '../lib/board-seats-db'
 
 import { parsePageParam } from '../lib/pagination'
 
@@ -249,7 +250,9 @@ export function registerPublicApiRoutes(app: Hono<{ Bindings: Env }>) {
 
     const rows = await listActiveMembers(c.env.DB)
 
-    return cachedJson(c, membersForPublicApi(rows as Record<string, unknown>[]))
+    const seats = await listBoardSeats(c.env.DB)
+
+    return cachedJson(c, membersForPublicApi(rows as Record<string, unknown>[], seats))
 
   })
 

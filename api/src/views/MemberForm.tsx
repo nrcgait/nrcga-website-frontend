@@ -1,16 +1,21 @@
-import { STAKEHOLDER_GROUPS } from '../config/stakeholder-groups'
 import { escapeHtml } from '../lib/admin-context'
 import { formatEventDateTime } from '../lib/event-datetime'
 import type { NotificationPrefs } from '../lib/notification-prefs'
 
 export function MemberForm({
   member,
+  groups,
   error,
   readOnlyType = false,
+  seatName,
+  canManageSeats = true,
 }: {
   member?: Record<string, unknown>
+  groups: string[]
   error?: string
   readOnlyType?: boolean
+  seatName?: string
+  canManageSeats?: boolean
 }) {
   const rawType = String(member?.type ?? 'Stakeholder')
   const type = rawType === 'Officer' || rawType === 'Director' ? 'Stakeholder' : rawType
@@ -40,24 +45,20 @@ export function MemberForm({
           <label>Stakeholder group</label>
           <select name="stakeholder_group" required>
             <option value="">Select a group…</option>
-            {STAKEHOLDER_GROUPS.map((group) => (
+            {groups.map((group) => (
               <option selected={member?.stakeholder_group === group} value={group}>
                 {group}
               </option>
             ))}
           </select>
-          <label>
-            <input
-              type="checkbox"
-              name="is_board_member"
-              value="1"
-              checked={member?.is_board_member === 1}
-            />{' '}
-            Board member for this stakeholder group
-          </label>
           <p class="muted">
-            Directors on the public site are derived from stakeholders marked as board members. Only one board member per
-            group is allowed.
+            Board seat: {seatName ?? 'None'}
+            {canManageSeats ? (
+              <>
+                {' '}
+                · <a href="/admin/board-seats">Manage board seats</a>
+              </>
+            ) : null}
           </p>
           <OfficerPositionFields member={member} />
           <label>Term (for officers / board members)</label>

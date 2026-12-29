@@ -156,9 +156,9 @@ function displayOfficers(officers) {
             `${officer['Company Name']}, ${officer['Contact Person']}` : 
             officer['Company Name'] || '';
         row.innerHTML = `
-            <div class="board-cell">${officer['Stakeholder Group'] || officer.Position || ''}</div>
-            <div class="board-cell">${nameDisplay}</div>
-            <div class="board-cell">${officer.Term || ''}</div>
+            <div class="board-cell">${memberEsc(officer['Stakeholder Group'] || officer.Position || '')}</div>
+            <div class="board-cell">${memberEsc(nameDisplay)}</div>
+            <div class="board-cell">${memberEsc(officer.Term || '')}</div>
         `;
         officersTable.appendChild(row);
     });
@@ -178,9 +178,9 @@ function displayDirectors(directors) {
             `${director['Contact Person']}, ${director['Company Name']}` : 
             director['Company Name'] || '';
         row.innerHTML = `
-            <div class="board-cell">${director['Stakeholder Group'] || ''}</div>
-            <div class="board-cell">${nameDisplay}</div>
-            <div class="board-cell">${director.Term || ''}</div>
+            <div class="board-cell">${memberEsc(director['Stakeholder Group'] || '')}</div>
+            <div class="board-cell">${memberEsc(nameDisplay)}</div>
+            <div class="board-cell">${memberEsc(director.Term || '')}</div>
         `;
         directorsTable.appendChild(row);
     });

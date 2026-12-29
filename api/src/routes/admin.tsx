@@ -30,7 +30,6 @@ import {
 import { loadAdminContext, escapeHtml, type AdminContext } from '../lib/admin-context'
 import { sanitizeHttpUrl } from '../lib/http-url'
 import {
-  checkBoardMemberConflict,
   checkOfficerConflicts,
   deleteMember,
   getMemberById,
@@ -65,6 +64,9 @@ import {
   validateEventAssignment,
 } from '../lib/permissions'
 import { registerAdminAssetRoutes } from './admin-assets'
+import { registerAdminBoardSeatRoutes } from './admin-board-seats'
+import { getSeatForMember } from '../lib/board-seats-db'
+import { listIndustryGroups } from '../lib/industry-groups-db'
 import {
   deleteRegistration,
   getRegistrationById,
@@ -210,7 +212,6 @@ function parseMemberForm(body: Record<string, string | File>) {
     term: body.term,
     contact_person: body.contact_person,
     active: body.active === '1' ? 1 : 0,
-    is_board_member: body.is_board_member === '1' ? 1 : 0,
     is_chair: body.is_chair === '1' ? 1 : 0,
     is_vice_chair: body.is_vice_chair === '1' ? 1 : 0,
   }
@@ -222,23 +223,13 @@ async function memberValidationError(
   memberId?: string,
 ): Promise<string | undefined> {
   if (data.type !== 'Stakeholder' && data.type !== 'Associate') {
-    return 'Member type must be Stakeholder or Associate. Officers and directors are set with checkboxes on stakeholder members.'
+    return 'Member type must be Stakeholder or Associate. Officers are set on stakeholder members and directors on the Board seats page.'
   }
-  if (data.type === 'Associate' && (data.is_board_member === 1 || data.is_chair === 1 || data.is_vice_chair === 1)) {
-    return 'Only stakeholder members can be board members or officers.'
+  if (data.type === 'Associate' && (data.is_chair === 1 || data.is_vice_chair === 1)) {
+    return 'Only stakeholder members can be officers.'
   }
   if (data.type === 'Stakeholder' && !data.stakeholder_group) {
     return 'Stakeholder members require a stakeholder group.'
-  }
-
-  const boardConflict = await checkBoardMemberConflict(
-    db,
-    data.stakeholder_group as string | null,
-    data.is_board_member === 1,
-    memberId,
-  )
-  if (boardConflict) {
-    return `${boardConflict.existingCompanyName} is already the board member for this stakeholder group.`
   }
 
   const officerConflict = await checkOfficerConflicts(db, data.is_chair === 1, data.is_vice_chair === 1, memberId)
@@ -646,7 +637,7 @@ export function registerAdminRoutes(app: Hono<{ Bindings: Env }>) {
               { key: 'type', label: 'Type' },
               { key: 'company', label: 'Company' },
               { key: 'group', label: 'Group' },
-              { key: 'board', label: 'Board' },
+              { key: 'board', label: 'Board seat' },
               { key: 'officer', label: 'Officer' },
               { key: 'contact', label: 'Contact' },
               { label: '' },
@@ -665,7 +656,7 @@ export function registerAdminRoutes(app: Hono<{ Bindings: Env }>) {
                   <td>{escapeHtml(String(m.type ?? ''))}</td>
                   <td>{escapeHtml(String(m.company_name ?? ''))}</td>
                   <td>{escapeHtml(String(m.stakeholder_group ?? ''))}</td>
-                  <td>{m.is_board_member ? 'Yes' : ''}</td>
+                  <td>{escapeHtml(String(m.board_seat ?? ''))}</td>
                   <td>
                     {m.is_chair ? 'Chair' : ''}
                     {m.is_chair && m.is_vice_chair ? ', ' : ''}
@@ -709,7 +700,7 @@ export function registerAdminRoutes(app: Hono<{ Bindings: Env }>) {
     }
     return c.html(
       <AdminShell ctx={ctx} title="Add member" activePath="/admin/members" publicSiteOrigin={c.env.PUBLIC_SITE_ORIGIN}>
-        <MemberForm error={error} />
+        <MemberForm groups={(await listIndustryGroups(c.env.DB)).map((g) => g.name)} error={error} />
       </AdminShell>,
     )
   })
@@ -721,6 +712,7 @@ export function registerAdminRoutes(app: Hono<{ Bindings: Env }>) {
     const member = await getMemberById(c.env.DB, memberId)
     if (!member) return c.text('Not found', 404)
     const isOwnOrg = ctx.user.member_id === memberId
+    const seat = await getSeatForMember(c.env.DB, memberId)
     let error: string | undefined
     if (c.req.method === 'POST') {
       const body = await c.req.parseBody()
@@ -733,7 +725,6 @@ export function registerAdminRoutes(app: Hono<{ Bindings: Env }>) {
       if (isOwnOrg && !canManageMembers(ctx.user.role)) {
         data.type = String(member.type)
         data.stakeholder_group = member.stakeholder_group as string | null
-        data.is_board_member = Number(member.is_board_member ?? 0)
         data.is_chair = Number(member.is_chair ?? 0)
         data.is_vice_chair = Number(member.is_vice_chair ?? 0)
       }
@@ -752,7 +743,7 @@ export function registerAdminRoutes(app: Hono<{ Bindings: Env }>) {
         activePath={isOwnOrg ? `/admin/members/${memberId}/edit` : '/admin/members'}
         publicSiteOrigin={c.env.PUBLIC_SITE_ORIGIN}
       >
-        <MemberForm member={member as Record<string, unknown>} error={error} readOnlyType={isOwnOrg && !canManageMembers(ctx.user.role)} />
+        <MemberForm groups={(await listIndustryGroups(c.env.DB)).map((g) => g.name)} member={member as Record<string, unknown>} seatName={seat?.name} canManageSeats={canManageMembers(ctx.user.role)} error={error} readOnlyType={isOwnOrg && !canManageMembers(ctx.user.role)} />
       </AdminShell>,
     )
   })
@@ -1426,6 +1417,7 @@ export function registerAdminRoutes(app: Hono<{ Bindings: Env }>) {
   registerAdminContentRoutes(app, requireAdmin, redirect)
   registerAdminParityRoutes(app, requireAdmin, redirect)
   registerAdminAssetRoutes(app, requireAdmin, redirect)
+  registerAdminBoardSeatRoutes(app, requireAdmin)
 
   app.all('/admin/navigation', async (c) => {
     const ctx = await requireAdmin(c)
