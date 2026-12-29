@@ -30,6 +30,11 @@ function navItems(ctx: AdminContext): NavItem[] {
     })
   }
 
+  if (canManageMembers(user.role)) {
+    items.push({ href: '/admin/board-seats', label: 'Board seats' })
+    items.push({ href: '/admin/industry-groups', label: 'Industry groups' })
+  }
+
   if (canAccessEventsSection(user.role, chairCommittees)) {
     items.push({ href: '/admin/events', label: 'Events' })
   }

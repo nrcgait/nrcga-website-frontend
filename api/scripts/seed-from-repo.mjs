@@ -108,6 +108,19 @@ for (const row of readCsv('data/members.csv')) {
   )
 }
 
+// Match the CSV's industry groups to the admin-editable list
+statements.push(`UPDATE members SET stakeholder_group = 'Telecom' WHERE stakeholder_group IN ('Telecommunication', 'Telecommunications');`)
+statements.push(`INSERT OR IGNORE INTO industry_groups (id, name)
+  SELECT lower(hex(randomblob(16))), TRIM(stakeholder_group) FROM members
+  WHERE type = 'Stakeholder' AND TRIM(COALESCE(stakeholder_group, '')) != '';`)
+
+// Put seeded directors into their board seats (seats themselves come from migrations)
+statements.push(`UPDATE board_seats SET member_id = (
+  SELECT m.id FROM members m
+  WHERE m.type = 'Stakeholder' AND m.is_board_member = 1 AND m.stakeholder_group = board_seats.name COLLATE NOCASE
+  ORDER BY m.id LIMIT 1
+) WHERE member_id IS NULL;`)
+
 // Programs (replace seeded rows so re-runs do not duplicate links)
 statements.push('DELETE FROM programs;')
 readCsv('data/programs.csv').forEach((row, idx) => {

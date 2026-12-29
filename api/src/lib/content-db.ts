@@ -1,4 +1,5 @@
 import type { PaginatedResult } from './pagination'
+import { vacateSeatForMember } from './board-seats-db'
 import { likePattern, paginateQuery } from './pagination'
 import { sqlOrderBy, type SortColumnSql, type SortSpec } from './sort'
 
@@ -38,10 +39,13 @@ export const MEMBER_SORT_COLUMNS: SortColumnSql = {
   type: 'type COLLATE NOCASE',
   company: 'company_name COLLATE NOCASE',
   group: 'stakeholder_group COLLATE NOCASE',
-  board: 'is_board_member',
+  board: 'board_seat COLLATE NOCASE',
   officer: '(CASE WHEN is_chair = 1 THEN 1 WHEN is_vice_chair = 1 THEN 2 ELSE 3 END)',
   contact: 'contact_person COLLATE NOCASE',
 }
+
+const MEMBER_LIST_FIELDS =
+  '*, (SELECT name FROM board_seats WHERE board_seats.member_id = members.id) AS board_seat'
 
 export async function listMembersPaginated(
   db: D1Database,
@@ -55,7 +59,7 @@ export async function listMembersPaginated(
     return paginateQuery(
       db,
       'SELECT COUNT(*) as c FROM members',
-      `SELECT * FROM members ${order}`,
+      `SELECT ${MEMBER_LIST_FIELDS} FROM members ${order}`,
       page,
     )
   }
@@ -74,7 +78,7 @@ export async function listMembersPaginated(
   return paginateQuery(
     db,
     `SELECT COUNT(*) as c FROM members ${where}`,
-    `SELECT * FROM members ${where} ${order}`,
+    `SELECT ${MEMBER_LIST_FIELDS} FROM members ${where} ${order}`,
     page,
     binds,
   )
@@ -87,44 +91,10 @@ export async function listStakeholderMembers(db: D1Database) {
   return results ?? []
 }
 
-export async function findBoardMemberForGroup(
-  db: D1Database,
-  stakeholderGroup: string,
-  excludeMemberId?: string,
-): Promise<Record<string, unknown> | null> {
-  let query = `SELECT * FROM members WHERE type = 'Stakeholder' AND stakeholder_group = ? AND is_board_member = 1`
-  const binds: string[] = [stakeholderGroup]
-  if (excludeMemberId) {
-    query += ' AND id != ?'
-    binds.push(excludeMemberId)
-  }
-  return db.prepare(query).bind(...binds).first<Record<string, unknown>>()
-}
-
-export type BoardMemberConflict = {
-  existingMemberId: string
-  existingCompanyName: string
-}
-
 export type OfficerConflict = {
   position: 'Chair' | 'Vice Chair'
   existingMemberId: string
   existingCompanyName: string
-}
-
-export async function checkBoardMemberConflict(
-  db: D1Database,
-  stakeholderGroup: string | null | undefined,
-  isBoardMember: boolean,
-  memberId?: string,
-): Promise<BoardMemberConflict | null> {
-  if (!isBoardMember || !stakeholderGroup) return null
-  const existing = await findBoardMemberForGroup(db, String(stakeholderGroup), memberId)
-  if (!existing) return null
-  return {
-    existingMemberId: String(existing.id),
-    existingCompanyName: String(existing.company_name ?? ''),
-  }
 }
 
 export async function findOfficerForPosition(
@@ -196,11 +166,10 @@ export async function upsertMember(db: D1Database, data: Record<string, unknown>
   const isStakeholder = type === 'Stakeholder'
   const isChair = isStakeholder ? Number(data.is_chair ?? 0) : 0
   const isViceChair = isStakeholder ? Number(data.is_vice_chair ?? 0) : 0
-  const isBoardMember = isStakeholder ? Number(data.is_board_member ?? 0) : 0
   await db
     .prepare(
-      `INSERT INTO members (id, type, company_name, stakeholder_group, voting_member, website, category, term, contact_person, active, is_board_member, is_chair, is_vice_chair)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO members (id, type, company_name, stakeholder_group, voting_member, website, category, term, contact_person, active, is_chair, is_vice_chair)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          type = excluded.type,
          company_name = excluded.company_name,
@@ -211,7 +180,6 @@ export async function upsertMember(db: D1Database, data: Record<string, unknown>
          term = excluded.term,
          contact_person = excluded.contact_person,
          active = excluded.active,
-         is_board_member = excluded.is_board_member,
          is_chair = excluded.is_chair,
          is_vice_chair = excluded.is_vice_chair,
          updated_at = datetime('now')`,
@@ -227,15 +195,16 @@ export async function upsertMember(db: D1Database, data: Record<string, unknown>
       isStakeholder ? (data.term ?? null) : null,
       data.contact_person ?? null,
       Number(data.active ?? 1),
-      isBoardMember,
       isChair,
       isViceChair,
     )
     .run()
+  if (!isStakeholder) await vacateSeatForMember(db, memberId)
   return memberId
 }
 
 export async function deleteMember(db: D1Database, id: string) {
+  await vacateSeatForMember(db, id)
   await db.prepare('DELETE FROM members WHERE id = ?').bind(id).run()
 }
 
@@ -248,7 +217,10 @@ export async function listCommittees(db: D1Database) {
   return results ?? []
 }
 
-export function membersForPublicApi(rows: Record<string, unknown>[]) {
+export function membersForPublicApi(
+  rows: Record<string, unknown>[],
+  seats: { name: string; member_id: string | null }[],
+) {
   const result: Record<string, unknown>[] = []
   for (const m of rows) {
     const type = String(m.type ?? '')
@@ -270,22 +242,24 @@ export function membersForPublicApi(rows: Record<string, unknown>[]) {
       Active: m.active,
     })
 
-    if (type === 'Stakeholder' && Number(m.is_board_member) === 1) {
-      result.push({
-        Type: 'Director',
-        'Company Name': m.company_name,
-        'Stakeholder Group': m.stakeholder_group,
-        'Voting Member': m.voting_member,
-        Website: m.website,
-        Category: m.category,
-        Term: m.term,
-        'Contact Person': m.contact_person,
-        Active: m.active,
-      })
-    }
-
     if (type === 'Stakeholder' && isChair) result.push(officerApiRow(m, 'Chair'))
     if (type === 'Stakeholder' && isViceChair) result.push(officerApiRow(m, 'Vice Chair'))
+  }
+
+  // One Director row per board seat; `rows` holds active members only, so anyone else reads as Vacant.
+  for (const seat of seats) {
+    const m = rows.find((row) => row.id === seat.member_id && row.type === 'Stakeholder')
+    result.push({
+      Type: 'Director',
+      'Company Name': m ? m.company_name : 'Vacant',
+      'Stakeholder Group': seat.name,
+      'Voting Member': m?.voting_member ?? '',
+      Website: m?.website ?? '',
+      Category: m?.category ?? '',
+      Term: m?.term ?? '',
+      'Contact Person': m?.contact_person ?? '',
+      Active: 1,
+    })
   }
   return result
 }
